@@ -1,0 +1,35 @@
+{
+ "name": "Diction",
+ "short_name": "Diction",
+ "start_url": "./index.html",
+ "display": "standalone",
+ "background_color": "#FCF9F3",
+ "theme_color": "#FCF9F3",
+ "description": "Fifteen minutes each morning for eloquent English.",
+ "icons": [
+  {
+   "src": "assets/favicon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

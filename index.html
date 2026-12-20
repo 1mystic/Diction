@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diction</title>
+<meta name="theme-color" content="#FCF9F3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="preload" as="image" href="1.jpg"><link rel="preload" as="fetch" crossorigin href="data/pack-1.json">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <a class="brand" href="#/" id="brand" aria-label="Diction home">
+      <img class="bird" src="assets/original-bird.png" alt="" width="126" height="78">
+      <span class="wordmark">Diction</span>
+    </a>
+    <div class="steps" id="progress" role="img" aria-label="Today's progress"></div>
+    <div class="tools">
+      <nav class="nav" aria-label="Pages"><a href="#/practice" data-nav="practice">Practice</a><a href="#/journal" data-nav="journal">Journal</a></nav>
+      <select id="accentSel" aria-label="Accent" data-variant="bare"><option value="IN" data-short="IN">Indian English</option><option value="UK" selected data-short="UK">British English</option></select>
+      <span class="sep"></span>
+      <button class="icon-btn" id="saveBtn" aria-label="Save this case's words" aria-pressed="false" title="Save these words"><svg width="30" height="34" viewBox="0 0 34 38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h20v30l-10-8-10 8z"/></svg></button>
+      <button class="icon-btn" id="libBtn" aria-label="Vocabulary journal" title="Journal"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h6v22H5zM13 5h6v22h-6zM21.500 7.500l5.500 1.500-4.800 18.500-5.500-1.500z"/></svg></button>
+      <button class="icon-btn" id="setBtn" aria-label="Settings" title="Settings"><svg width="34" height="34" viewBox="0 0 38 38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="19" cy="19" r="5.500"/><circle cx="19" cy="19" r="12"/><path d="M19 3v4M19 31v4M3 19h4M31 19h4M7.700 7.700l2.800 2.800M27.500 27.500l2.800 2.800M7.700 30.300l2.800-2.800M27.500 10.500l2.800-2.800"/></svg></button>
+    </div>
+  </header>
+  <main class="panes">
+    <section class="pane case" id="paneCase" aria-label="The situation"></section>
+    <section class="pane words" id="paneWords" aria-label="Your answer"></section>
+  </main>
+  <div class="page" id="page" hidden></div>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+<div class="toast" id="toast" role="status"></div>
+<dialog id="sheet" class="sheet"></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
