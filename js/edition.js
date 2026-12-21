@@ -33,7 +33,8 @@ export function remind(){
   <h2 id="dg-invite">${s.begun?'Finish today’s challenge':'Today’s game challenge'}</h2>
   ${squares(s.scores,n)}
   <p>${s.begun? n+' of 9 complete. Next up is '+esc(names[n])+'.':'Nine short games, from spotting an odd word to solving a mystery and finding a hidden word.'}</p>
-  <div class="dg-actions"><a class="dg-primary" href="#/games">${s.begun?'Resume challenge':'Play today’s edition'}</a><button class="dg-secondary">Maybe later</button></div>`;
+  <div class="dg-actions"><button class="dg-secondary">Maybe later</button>
+<a class="dg-primary" href="#/games">${s.begun?'Resume challenge':'Play today’s edition'}</a></div>`;
   document.body.append(el);
   el.onclick=e=>{if(e.target===el||e.target.closest('button,a'))el.close()};
   el.onclose=()=>{

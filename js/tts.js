@@ -53,38 +53,96 @@ function schedule(c, state, audio, sr) {
   src.onended = () => { state.srcs.delete(src); if (state.allIn && !state.srcs.size) state.finish(); };
   if (!state.started) { state.started = true; state.onStart && state.onStart(); }
 }
-/* Speak text. Resolves when playback ends or is stopped; rejects if the voice cannot be used, so the caller may fall back. */
-export function speakNeural(text, { voice = 'regional', rate = 1, onStart } = {}) {
-  stopNeural();
-  const id = ++jid, sp = speed(rate), key = ckey(text, voice, sp);
-  return new Promise(async (resolve, reject) => {
-    const c = ctx();
-    const state = { id, t: c.currentTime + 0.06, srcs: new Set(), allIn: false, started: false, done: false, onStart,
-      finish(err) { if (state.done) return; state.done = true; pending.delete(id); if (active === state) active = null; err ? reject(err) : resolve(); },
-      stop() { state.srcs.forEach((s) => { try { s.onended = null; s.stop(); } catch (e) {} }); state.srcs.clear(); try { worker && worker.postMessage({ type: 'stop', id }); } catch (e) {} state.finish(); } };
-    active = state;
-    const hit = await store.blobGet(key);
-    if (state.done) return;
-    if (hit && hit.chunks) { hit.chunks.forEach((k) => schedule(c, state, f32(k.pcm), k.sr)); state.allIn = true; if (!state.srcs.size) state.finish(); return; }
-    if (!st.ready) return state.finish(new Error('natural voice not ready'));
-    const got = [];
-    pending.set(id, {
-      chunk: (m) => { if (state.done) return; got.push({ pcm: i16(m.audio), sr: m.sr }); schedule(c, state, m.audio, m.sr); },
-      end: (m) => { state.allIn = true; if (!m.cancelled && got.length) remember(key, got); if (!state.srcs.size) state.finish(); },
-      fail: (m) => state.finish(new Error(m.message || 'voice failed')),
-    });
-    worker.postMessage({ type: 'say', id, text, voice, speed: sp, prio: true });
-  });
+/* A prefetch and a tap share one lookup, one worker job and the same audio.
+   Keep a few recent replies handy even if browser storage is unavailable. */
+const recent = new Map(), jobs = new Map();
+let preview = null;
+export function hasAudio(text, voice, rate) {
+  const key = ckey(text, voice, speed(rate));
+  return recent.has(key) || !!jobs.get(key)?.chunks.length;
 }
-export function stopNeural() { if (active) active.stop(); }
-/* synthesise ahead of time into the cache without playing */
-export async function warm(text, { voice = 'regional', rate = 1 } = {}) {
-  if (!st.ready || !text) return;
+function request(text, { voice = 'regional', rate = 1 }) {
   const sp = speed(rate), key = ckey(text, voice, sp);
-  if (await store.blobGet(key)) return;
-  const id = ++jid, got = [];
-  await new Promise((res) => {
-    pending.set(id, { chunk: (m) => got.push({ pcm: i16(m.audio), sr: m.sr }), end: (m) => { pending.delete(id); if (!m.cancelled && got.length) remember(key, got); res(); }, fail: () => { pending.delete(id); res(); } });
-    worker.postMessage({ type: 'say', id, text, voice, speed: sp, prio: false });
+  if (jobs.has(key)) return jobs.get(key);
+  const id = ++jid, chunks = [];
+  const job = {
+    id, key, chunks, listener: null,
+    clear() {
+      jobs.delete(key);
+      pending.delete(id);
+      job.off?.();
+      if (preview === job) preview = null;
+    },
+    cancel() {
+      if (pending.has(id)) worker.postMessage({type:'stop', id});
+      job.clear();
+    },
+    chunk({audio, sr}) {
+      chunks.push({pcm:i16(audio), sr});
+      job.listener?.play(audio, sr);
+    },
+    end({cancelled, cached}) {
+      if (cancelled || !chunks.length) return job.fail({});
+      job.clear();
+      recent.delete(key);
+      recent.set(key, chunks);
+      if (recent.size > 5) recent.delete(recent.keys().next().value);
+      if (!cached) remember(key, chunks).catch(() => {});
+      job.listener?.complete();
+    },
+    fail({message}) {
+      job.clear();
+      job.listener?.stop(new Error(message || 'Voice unavailable'));
+    }
+  };
+  jobs.set(key, job);
+  function start() {
+    if (st.loading) return;
+    job.off?.();
+    if (!st.ready) return job.fail({});
+    pending.set(id, job);
+    worker.postMessage({type:'say', id, text, voice, speed:sp, prio:!!job.listener});
+  }
+  async function prepare() {
+    const hit = await (recent.get(key) || store.blobGet(key).then(x => x?.chunks));
+    if (jobs.get(key) !== job) return;
+    if (hit?.length) {
+      chunks.push(...hit);
+      for (const k of chunks) job.listener?.play(f32(k.pcm), k.sr);
+      job.end({cached:true});
+    } else if (st.loading) job.off = onTts(start);
+    else start();
+  }
+  prepare().catch(err => { if (jobs.get(key) === job) job.fail(err); });
+  return job;
+}
+export function warm(text, opts = {}) {
+  const next = text ? request(text, opts) : null;
+  if (preview && preview !== next && !preview.listener) preview.cancel();
+  preview = next;
+}
+export function speakNeural(text, opts = {}) {
+  stopNeural();
+  return new Promise((resolve, reject) => {
+    const c = ctx(), job = request(text, opts);
+    const state = {
+      t:c.currentTime + .04, srcs:new Set(), onStart:opts.onStart,
+      play(audio, sr) { schedule(c, state, audio, sr); },
+      complete() { state.allIn = true; if (!state.srcs.size) state.finish(); },
+      finish(err) {
+        if (active !== state) return;
+        active = job.listener = null;
+        err ? reject(err) : resolve();
+      },
+      stop(err) {
+        for (const src of state.srcs) { src.onended = null; src.stop(); }
+        if (preview !== job && jobs.get(job.key) === job) job.cancel();
+        state.finish(err);
+      }
+    };
+    active = job.listener = state;
+    for (const k of job.chunks) state.play(f32(k.pcm), k.sr);
+    if (pending.has(job.id)) worker.postMessage({type:'promote', id:job.id});
   });
 }
+export function stopNeural() { active?.stop(); }

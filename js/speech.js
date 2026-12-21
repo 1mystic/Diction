@@ -1,5 +1,5 @@
 import clips from './clips.js';
-let clipPlayer;
+let clipPlayer, preloaded;
 /* Speech: speaking (on-device neural voice, else the system voice) and listening (record + on-device recogniser, browser recognition, dictation, or typing). */
 import * as tts from './tts.js';
 const cap = {};
@@ -41,27 +41,52 @@ const systemSpeak = (text, accent, rate, voice, onStart) => new Promise((res) =>
     u.onstart=()=>onStart?.('system'); u.rate = rate; u.onend = u.onerror = res; speechSynthesis.speak(u);
   } catch (e) { res(); }
 });
-export async function speak(text, { accent = 'IN', rate = 0.95, voice = '', engine = 'neural', onStart, nvoice = '' } = {}) {
+export async function speak(text, { accent = 'IN', rate = 0.95, voice = '', engine = 'neural', onStart, nvoice = '', reply = false, onRequest, onUnavailable } = {}) {
   nvoice = (nvoice && tts.voiceAccent(nvoice) === (accent === 'UK' ? 'UK' : 'IN')) ? nvoice : tts.defaultVoiceFor(accent);
   const my = ++cur; stopSpeaking(); cur = my;
-  onSpeak(true);
+  onSpeak(true); onRequest?.();
+  let started = false;
+  const notify = onStart;
+  onStart = source => { if (my === cur) { started = true; notify?.(source); } };
   try {
-    const file=clips[accent+text.trim().toLowerCase()]
-    if(file && !(accent==='UK' && tts.ttsState().ready && text.trim().toLowerCase()!=='concur') && (engine!=='system'||text.trim().toLowerCase()==='concur')){
-      lastEngine='regional'
-      await new Promise((resolve,reject)=>{const a=clipPlayer=new Audio(file);a.onplaying=()=>onStart?.('clip');a.playbackRate=rate;a.onended=resolve;a.onerror=reject;a.play().catch(reject)})
-    }else if (cap.tts) { lastEngine = 'host'; await cap.tts.speak(text, { rate: Math.min(1.5, Math.max(0.7, rate)) }); }
+    const normal = text.trim().toLowerCase();
+    const file = clips[accent + normal];
+    const preferClip = accent === 'IN' || !tts.ttsState().ready ||
+      (reply && nvoice === 'bf_emma' && !tts.hasAudio(text, nvoice, rate));
+    if (file && (normal === 'concur' || (engine !== 'system' && preferClip))) {
+      lastEngine = 'regional';
+      await new Promise((resolve, reject) => {
+        const a = clipPlayer = preloaded?.file === file ? preloaded.audio : new Audio(file);
+        a.currentTime = 0;
+        a.onplaying = () => onStart('clip');
+        a.playbackRate = rate;
+        a.onended = resolve;
+        a.onerror = reject;
+        a.play().catch(reject);
+      });
+    }else if (cap.tts) { lastEngine = 'host'; onStart?.('host'); await cap.tts.speak(text, { rate: Math.min(1.5, Math.max(0.7, rate)) }); }
     else {
       let done = false;
-      if (accent==='UK' && engine !== 'system' && tts.ttsState().ready) {
+      if (accent==='UK' && engine !== 'system' && (reply || tts.ttsState().ready)) {
         try { await tts.speakNeural(text, { voice: nvoice, rate, onStart:()=>onStart?.('neural') }); done = true; lastEngine = 'natural'; } catch (e) { if (cur !== my) return; }
       }
       if (!done && cur === my) { lastEngine = 'system'; await systemSpeak(text, accent, rate, voice, onStart); }
     }
   } catch (e) {if(cur===my) await systemSpeak(text, accent, rate, voice, onStart)}
-  if (cur === my) onSpeak(false);
+  if (cur === my) { if (!started) onUnavailable?.(); onSpeak(false); }
 }
-export const warmSpeech = (text, { rate = 0.95, nvoice = '', accent = 'IN' } = {}) => tts.warm(text, { voice: (nvoice && tts.voiceAccent(nvoice) === (accent === 'UK' ? 'UK' : 'IN')) ? nvoice : tts.defaultVoiceFor(accent), rate });
+export function warmSpeech(text, {rate, nvoice, accent, engine} = {}) {
+  const natural = text && engine !== 'system' && !cap.tts;
+  const file = natural && clips[accent + text.trim().toLowerCase()];
+  if (!file) preloaded = null;
+  else if (file !== preloaded?.file && !navigator.connection?.saveData) {
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = file;
+    preloaded = {file, audio};
+  }
+  tts.warm(natural && accent === 'UK' ? text : '', {voice:nvoice || 'bf_emma', rate});
+}
 /* ---------- listening ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let worker = null, wstate = { ready: false, loading: false, pct: 0, error: '', model: '' }, wls = [], jobs = new Map(), jid = 0;

@@ -4,7 +4,6 @@
 const LIB = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 let tts = null, loading = null, jobs = [], running = false;
-const cancelled = new Set();
 const post = (m, tr) => self.postMessage(m, tr || []);
 
 
@@ -14,10 +13,19 @@ async function load() {
   loading = (async () => {
     const lib = await import(LIB);
     const files = {};
+    let lastPct;
     tts = await lib.KokoroTTS.from_pretrained(MODEL, {
       dtype: 'q8', device: 'wasm',
       progress_callback: (p) => {
-        if (p.status === 'progress' && p.file) { files[p.file] = { l: p.loaded || 0, t: p.total || 0 }; const L = Object.values(files); const t = L.reduce((a, b) => a + b.t, 0), l = L.reduce((a, b) => a + b.l, 0); if (t) post({ type: 'progress', pct: Math.min(99, Math.round((100 * l) / t)) }); }
+        if (p.status !== 'progress' || !p.file) return;
+        files[p.file] = {loaded:p.loaded || 0, total:p.total || 0};
+        const entries = Object.values(files);
+        const total = entries.reduce((sum, f) => sum + f.total, 0);
+        const loaded = entries.reduce((sum, f) => sum + f.loaded, 0);
+        const known = entries.every(f => f.total > 0 && f.loaded <= f.total);
+        const pct = known ? Math.min(99, Math.round(100 * loaded / total)) : null;
+        if (pct !== lastPct) post({type:'progress', pct});
+        lastPct = pct;
       },
     });
     post({ type: 'ready', voices: Object.keys(tts.voices || {}) });
@@ -27,41 +35,60 @@ async function load() {
 
 /* split into sentences so the first one can play while the rest are made */
 const sentences = (t) => (String(t).replace(/\s+/g, ' ').trim().match(/[^.!?;:]+[.!?;:]*["')\]]*\s*/g) || [t]).map((s) => s.trim()).filter(Boolean);
-function chunkify(parts) { /* merge very short sentences, split very long ones at commas */
+function chunkify(parts) {
   const out = [];
   for (let s of parts) {
-    while (s.length > 260) { const i = s.lastIndexOf(',', 240); const cut = i > 60 ? i + 1 : 240; out.push(s.slice(0, cut).trim()); s = s.slice(cut).trim(); }
-    if (out.length && out[out.length - 1].length < 28) out[out.length - 1] += ' ' + s; else out.push(s);
+    while (s.length > 85) {
+      const comma = s.lastIndexOf(',', Math.min(80, s.length - 20));
+      if (comma < 24 && s.length <= 180) break;
+      const cut = comma >= 24 ? comma + 1 : s.lastIndexOf(' ', 140);
+      if (cut < 1) break;
+      out.push(s.slice(0, cut).trim());
+      s = s.slice(cut).trim();
+    }
+    out.push(s);
   }
   return out;
 }
 
-async function run(job) {
-  const { id, text, voice, speed } = job;
-  try {
-    if (!tts) throw new Error('voice not loaded');
-    const parts = chunkify(sentences(text)); let n = 0;
-    for (const part of parts) {
-      if (cancelled.has(id)) break;
-      const t0 = performance.now();
-      const a = await tts.generate(part, { voice, speed });
-      const audio = a.audio; /* Float32Array at 24 kHz */
-      post({ type: 'chunk', id, audio, sr: a.sampling_rate, text: part, ms: Math.round(performance.now() - t0), last: ++n === parts.length }, [audio.buffer]);
-    }
-    post({ type: 'end', id, cancelled: cancelled.has(id) });
-  } catch (e) { post({ type: 'fail', id, message: String((e && e.message) || e) }); }
-  cancelled.delete(id);
-}
+/* Yield between phrases so playback can take priority over speculative work. */
+let current;
 async function pump() {
-  if (running) return; running = true;
-  while (jobs.length) await run(jobs.shift());
+  if (running) return;
+  running = true;
+  while (jobs.length) {
+    const job = current = jobs.shift();
+    const {id,voice,speed} = job;
+    try {
+      const part = job.parts.shift();
+      const {audio,sampling_rate:sr} = await tts.generate(part, {voice,speed});
+      if (!job.cancelled) {
+        post({type:'chunk',id,audio,sr}, [audio.buffer]);
+        if (!job.parts.length) post({type:'end',id});
+        else if (job.prio) jobs.unshift(job);
+        else jobs.push(job);
+      }
+    } catch (e) { post({type:'fail',id,message:String(e)}); }
+    current = null;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
   running = false;
 }
-
-self.onmessage = (e) => {
-  const m = e.data;
-  if (m.type === 'load') load();
-  else if (m.type === 'say') { m.prio ? jobs.unshift(m) : jobs.push(m); pump(); }
-  else if (m.type === 'stop') { cancelled.add(m.id); jobs = jobs.filter((j) => j.id !== m.id); }
-  else if (m.type === 'stopall') { jobs.forEach((j) => cancelled.add(j.id)); jobs = []; }
+self.onmessage = ({data:m}) => {
+  if (m.type === 'load') return load();
+  if (m.type === 'say') {
+    m.parts = chunkify(sentences(m.text));
+    m.prio ? jobs.unshift(m) : jobs.push(m);
+    return pump();
+  }
+  if (m.type === 'promote') {
+    const job = current?.id === m.id ? current : jobs.find(j => j.id === m.id);
+    if (!job) return;
+    job.prio = true;
+    if (job !== current) jobs = [job, ...jobs.filter(j => j !== job)];
+  }
+  if (m.type === 'stop') {
+    if (current?.id === m.id) current.cancelled = true;
+    jobs = jobs.filter(j => j.id !== m.id);
+  }
 };

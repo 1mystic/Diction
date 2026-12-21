@@ -113,7 +113,7 @@ export function mount(root,settings){
       controls=`<div class="dg-meta"><span>${s.tiles.length} / ${count} words</span>${button('reset','Clear','back')}</div>
       <div class="dg-build" aria-label="Your sentence">${s.tiles.map((t,j)=>button('remove',e(a[t]),'chip',`data-value="${j}" aria-label="Remove ${e(a[t])}"`)).join('')||'<span>Tap words below to build your sentence.</span>'}</div>
       <div class="dg-bank">${a.map((t,j)=>button('tile',e(t),'chip',`data-value="${j}" ${s.tiles.includes(j)||s.tiles.length>=count?'disabled':''}`)).join('')}</div>
-      ${button('check','Check sentence','primary',s.tiles.length===count?'':'disabled')}`;
+      <div class="dg-actions">${button('check','Check sentence','primary',s.tiles.length===count?'':'disabled')}</div>`;
     }
     if(i===5){body=paragraph(p.context)+quote(q.quote);prompt='Exchange '+(k+1)+' of 2 · '+prompts[i]}
     if(i===6){
@@ -166,7 +166,8 @@ export function mount(root,settings){
   function result(){
     view='result';
     render(`<div class="dg-mast"><div><h1 tabindex="-1">Edition complete</h1><p>${score()} of 27 points · ${streak(date)} day streak</p></div>
-     <div class="dg-sharing">${button('share','Preparing card…','primary','disabled')}<a class="dg-secondary dg-save-card" hidden>Download PNG</a><div role="status" id="dg-copied"></div></div></div>
+     <div class="dg-sharing"><a class="dg-secondary dg-save-card" hidden>Download PNG</a>
+${button('share','Preparing card…','primary','disabled')}<div role="status" id="dg-copied"></div></div></div>
      ${list()}<p class="dg-prompt">Your next edition arrives at midnight IST.</p>
      <details><summary>Review the answers</summary>${bank.map((p,i)=>{const [a,b]=solution(i,p);return '<section class="dg-review">'+label(names[i])+paragraph(a)+'<p>'+e(b)+'</p></section>'}).join('')}</details>
      <div class="dg-actions"><a class="dg-secondary" href="#/">Back home</a></div>`);

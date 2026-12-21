@@ -49,7 +49,11 @@ async function boot() {
       await Promise.all([save.cards(),save.notes(),save.progress(),save.settings()]);await store.set('importedV4',true)
     }
   }catch{}
-  sp.speaking((on) => { S.speakingNow = on; $$('[data-act=listen],[data-act=model]').forEach((b) => b.classList.toggle('on', on)); });
+  sp.speaking(on => {
+    S.speakingNow = on;
+    if (!on) resetReply();
+    $('[data-act=listen]')?.classList.toggle('on', on);
+  });
   await Promise.all([sp.initCaps(), initCore()]);
   { const s = $('#accentSel'); s.value = S.settings.accent; enhance(document.querySelector('.top')); document.documentElement.lang = S.settings.accent === 'UK' ? 'en-GB' : 'en-IN'; document.documentElement.classList.toggle('khints', !!S.settings.hints); }
   try { S.meta = await loadMeta(); } catch (e) { S.meta = null; }
@@ -155,7 +159,7 @@ function show(i) {
   V[st.t](st);
   const c = curCase(); if (c && st.t !== 'done') { photo(c); const nx = S.steps.slice(i + 1).find((x) => x.c && x.c !== c); nx && prefetch([nx.c]); }
   window.scrollTo({ top: 0 });
-  if (S.settings.accent==='UK' && S.say && tts.ttsState().ready && S.settings.engine !== 'system') setTimeout(() => sp.warmSpeech(S.say, { rate: S.settings.rate * (st.t === 'read' ? 0.9 : 1), nvoice: S.settings.nvoice, accent: S.settings.accent }), 400);
+  prepareReply();
 }
 A.next = () => show(S.si + 1);
 const V = {};
@@ -214,17 +218,31 @@ ${goBtn('Choose a word', true)}`);
 A.pick = (b) => {
   const c = curCase(), k = b.dataset.k; S.cur.chosen = k; S.chosen[c.id] = k;
   $$('.rcard').forEach((r) => r.setAttribute('aria-pressed', String(r === b)));
-  sfx.play('pick'); enableGo('Say it aloud'); sp.speak(c.words[k].w, ttsOpts(1));
+  sfx.play('pick'); enableGo('Say it aloud'); sp.speak(c.words[k].w, ttsOpts(1)); prepareReply();
 };
 const chosenWord = (c) => c.words[S.chosen[c.id] || 'common'].w;
+
+function modelReply(c) {
+  const w = chosenWord(c);
+  return c.id==='agree-001'?c.modelReply.replace('agree with', w==='go along with'?w:w+' with'):c.modelReply;
+}
+function prepareReply() {
+  const step = curStep();
+  if (routeName() !== 'practice' || !step) return sp.warmSpeech('');
+  if (step.t === 'read') return sp.warmSpeech(S.say, ttsOpts(.9));
+  const next = S.steps.slice(S.si).find(x => x.t === 'say' || x.t === 'para');
+  const text = next?.t === 'para' ? next.c.paraphrase.formal : next ? modelReply(next.c) : '';
+  sp.warmSpeech(text, ttsOpts());
+}
 
 /* 3 · say it aloud */
 V.say = (st) => {
   const c = st.c, w = chosenWord(c);
   setPanes(casePane(st, { kicker: `CASE &nbsp; ${String(st.n + 1).padStart(2, '0')} / 05`, mic: 'Practise aloud' }),
     `${kick('03', 'SAY IT ALOUD')}<p class="chosen-word">${esc(w)}</p><p class="sub">Answer the question aloud, using “${esc(w)}”.</p>
+<aside class="usage-note"><strong>${esc(c.words[S.chosen[c.id] || 'common'].formality)}</strong><p>${esc(c.words[S.chosen[c.id] || 'common'].nuance)}</p></aside>
 <div class="fb" id="fb"><h3>Your reply</h3><p class="heard" id="heard">${hint(`Start speaking, then select Stop. Your words will appear here.`)}</p><div id="fbx"></div></div>
-<div class="row"><button class="pill" data-act="model" data-say="${esc(c.id==='agree-001'?c.modelReply.replace('agree with', w==='go along with'?w:w+' with'):c.modelReply)}" >${ICON.listen}<span>Hear a model reply</span></button><button class="link" data-act="skip">Skip speaking</button></div>
+<div class="row reply-actions"><button class="link" data-act="skip">Skip speaking</button><button class="pill" data-act="model" data-say="${esc(modelReply(c))}" >${ICON.listen}<span>Hear a model reply</span></button></div>
 ${goBtn('Say it first', true)}`);
 };
 const hint = (t) => `<span style="font-style:normal;color:var(--grey);font-size:1.25rem">${esc(t)}</span>`;
@@ -234,7 +252,7 @@ function metrics(h, words) {
   return { n, wpm, f, used };
 }
 const badges = (m, extra = []) => `<div class="badges">${extra.join('')}<span class="badge soft">${m.n} words</span>${m.wpm ? `<span class="badge soft">${m.wpm} wpm${m.wpm < 100 ? ' · a little slow' : m.wpm > 170 ? ' · a little fast' : ' · comfortable'}</span>` : ''}${m.f ? `<span class="badge warn">${m.f} filler${m.f > 1 ? 's' : ''}</span>` : ''}</div>`;
-function playBack(h) { return h.url ? `<button class="link" data-act="play" style="align-self:flex-start">▶ Hear yourself</button>` : ''; }
+function playBack(h) { return h.url ? `<button class="link" data-act="play">▶ Hear yourself</button>` : ''; }
 V.say.heard = (h) => {
   const c = curCase(), w = chosenWord(c), m = metrics(h, [w]), ok = m.used.length > 0;
   S.spoke++; stat(c).spoke++;
@@ -244,7 +262,48 @@ V.say.heard = (h) => {
   enableGo('Another situation');
 };
 A.skip = () => { if(S.rec||S.busy)return; S.cur.skipped = true; enableGo(curStep().t==='say'?'Another situation':'Continue'); $('#heard').innerHTML = hint('Skipped. A spoken reply makes the word stay.'); };
-A.model = (b) => sp.speak(b.dataset.say || curCase().modelReply, ttsOpts());
+let replyJob;
+function resetReply() {
+  if (!replyJob) return;
+  const {button, label, timer} = replyJob;
+  clearTimeout(timer);
+  delete button.dataset.state;
+  button.removeAttribute('aria-busy');
+  button.removeAttribute('title');
+  $('span',button).textContent = label;
+  replyJob = null;
+}
+A.model = async button => {
+  if (replyJob) return sp.stopSpeaking();
+  const caption = $('span',button);
+  const job = {button, label:caption.textContent};
+  await sp.speak(button.dataset.say, {
+    ...ttsOpts(), reply:true,
+    onUnavailable() { job.failed = true; },
+    onRequest() {
+      replyJob = job;
+      $('[data-act=listen]')?.classList.remove('on');
+      button.dataset.state = 'waiting';
+      button.setAttribute('aria-busy','true');
+      button.title = 'Cancel playback';
+      caption.textContent = 'Preparing reply…';
+      announce('Preparing reply. Select again to cancel.');
+      job.timer = setTimeout(() => {
+        if (replyJob !== job) return;
+        sp.stopSpeaking();
+        toast('The voice took too long. Try again or choose a system voice in Settings.');
+      }, 90000);
+    },
+    onStart() {
+      if (job !== replyJob) return;
+      clearTimeout(job.timer);
+      button.dataset.state = 'playing';
+      button.removeAttribute('aria-busy');
+      button.title = caption.textContent = 'Stop reply';
+    }
+  });
+  if (job.failed && button.isConnected) toast('No audio played. Check the voice in Settings.');
+};
 
 /* 4 · another situation */
 V.transfer = (st) => {
@@ -281,7 +340,7 @@ V.para = (st) => {
     body: `<p class="big-read">“${esc(c.paraphrase.plain)}”</p><p class="ask">Say this again more precisely. Try one of: ${esc(trio)}.</p>`, listenText: `${c.paraphrase.plain}. Say this again more precisely.` }),
     `${kick('05', 'PARAPHRASE')}<h2>Say it with polish</h2><p class="sub">Keep the meaning, change the register.</p>
 <div class="fb" id="fb"><h3>Your version</h3><p class="heard" id="heard">${hint('Select Speak now, say your version, then press it again.')}</p><div id="fbx"></div></div>
-<div class="row"><button class="pill" data-act="model" data-say="${esc(c.paraphrase.formal)}">${ICON.listen}<span>Hear a model version</span></button><button class="link" data-act="skip">Skip speaking</button></div>
+<div class="row reply-actions"><button class="link" data-act="skip">Skip speaking</button><button class="pill" data-act="model" data-say="${esc(c.paraphrase.formal)}">${ICON.listen}<span>Hear a model version</span></button></div>
 ${goBtn('Continue', true)}`);
 };
 V.para.heard = (h) => {
@@ -413,7 +472,7 @@ A.typed = () => {
 };
 A.usetyped = () => { const t = $('#typed').value.trim(); if (!t) return; $('#typed').closest('.fb').querySelectorAll('#typed, .btnrow').forEach((e) => e.remove()); gotHeard({ text: t, ms: 0, url: '' }); };
 A.play = () => { if (S.heard?.url) { const a = new Audio(S.heard.url); a.play().catch(() => {}); } };
-A.listen = () => { if (S.speakingNow) return sp.stopSpeaking(); sfx.play('listen'); S.say && setTimeout(() => sp.speak(S.say, ttsOpts(curStep()?.t === 'read' ? 0.9 : 1)), 120); };
+A.listen = () => { if (S.speakingNow && !replyJob) return sp.stopSpeaking(); sfx.play('listen'); S.say && sp.speak(S.say, ttsOpts(curStep()?.t === 'read' ? 0.9 : 1)); };
 
 /* ---------- small sheets (confirmations, shortcuts) ---------- */
 const sheet = $('#sheet');
@@ -443,7 +502,7 @@ function route() {
   cancelSample();
   const r = routeName(); closeSel();
   if (S.rec && r !== 'practice') { S.rec.stop(); S.rec = null; }
-  if (r !== 'practice') { sp.stopSpeaking(); clearInterval(S.timer); }
+  if (r !== 'practice') { sp.stopSpeaking(); sp.warmSpeech(''); clearInterval(S.timer); }
   if (r === 'practice') { setMode('practice'); if (S.steps.length && curStep() && curStep().t !== 'done') show(S.si); else { home(); if (S.autoBegin) { S.autoBegin = false; A.begin(); } } return; }
   if(r==='games'){
     setMode('games');const token=++S.pane;
@@ -485,7 +544,7 @@ async function landing() {
   <div class="hero-copy">
     <h1 class="display reveal">The right word.<br><em>Said with ease.</em></h1>
     <p class="lead reveal">Read a real situation. Find the three words that fit, from everyday to rare. Then say what you mean, aloud, and hear how it sounded.</p>
-    <div class="cta reveal"><button class="btn-pri" data-act="start">${doneToday ? 'Practise ahead' : d > 1 ? 'Continue · Day ' + d : 'Begin Day 1'}</button><a class="btn-ghost" href="#/games">Daily challenge</a></div>
+    <div class="cta reveal"><a class="btn-ghost" href="#/games">Daily challenge</a><button class="btn-pri" data-act="start">${doneToday ? 'Practise ahead' : d > 1 ? 'Continue · Day ' + d : 'Begin Day 1'}</button></div>
     <ul class="stats reveal"><li><b>${st}</b><span>day streak</span></li><li><b>${S.progress.words}</b><span>words met</span></li><li><b>${due}</b><span>due for revision</span></li><li><b>${total ? d : '–'}<small>/${total || '–'}</small></b><span>days</span></li></ul>
   </div>
   <a class="hero-card reveal" href="#/practice" data-act="start" id="heroCard" aria-label="Start today's practice">
@@ -652,8 +711,18 @@ ${tog('s-hints', 'Show keyboard hints on tiles', 'Small numbers 1–9 on the wor
 <div class="btnrow"><button class="btn" data-act="keys">Keyboard shortcuts</button></div>
 </section>
 <section class="card reveal" id="sec-data"><h2>Your data</h2>
-<p class="tip">Everything stays in this browser. Keep a backup file if you switch devices.</p>
-<div class="btnrow"><button class="btn" data-act="backup">Download backup</button><label class="btn file">Restore from file<input type="file" id="s-restore" accept="application/json" hidden></label><button class="btn danger" data-act="reset">Start again from Day 1</button></div>
+<div class="data-row">
+  <div class="fl"><b>Backup and restore</b><small id="backup-note">Your data stays in this browser. Save a copy before switching devices.</small></div>
+  <div class="data-actions">
+    <button class="btn" data-act="backup" aria-describedby="backup-note">Download backup</button>
+    <button class="btn" data-act="restore">Restore from file</button>
+    <input type="file" id="s-restore" accept="application/json" hidden>
+  </div>
+</div>
+<div class="data-row">
+  <div class="fl"><b>Reset practice</b><small id="reset-note">Clears your progress, journal and saved words. Your settings stay the same.</small></div>
+  <button class="btn danger" data-act="reset" aria-describedby="reset-note">Start again from Day 1</button>
+</div>
 </section>
 </div></div></div>`);
   const set = (k, v) => { if(['voice','engine','nvoice','rate'].includes(k))cancelSample(); S.settings[k] = v; save.settings(); };
@@ -679,7 +748,8 @@ ${tog('s-hints', 'Show keyboard hints on tiles', 'Small numbers 1–9 on the wor
   linkCount().then((n) => { S.links = n; const el = $('#pstat'); if (el) el.textContent = picText(); });
 }
 A.jump = (b, e) => { e.preventDefault(); const t = document.getElementById(b.dataset.to); t && t.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); };
-const ttsText = () => { const t = tts.ttsState(); return t.ready ? 'The natural voice is ready and runs on this device.' : t.loading ? `Fetching the natural voice… ${t.pct}%` : t.error || 'The natural voice is not prepared yet, so the system voice is used for now.'; };
+const voiceProgress = t => t.pct > 0 ? ' ' + t.pct + '%' : '';
+const ttsText = () => { const t = tts.ttsState(); return t.ready ? 'The natural voice is ready and runs on this device.' : t.loading ? `Fetching the natural voice…${voiceProgress(t)}` : t.error || 'The natural voice is not prepared yet, so the system voice is used for now.'; };
 const picText = () => { const q = queueStats(); return `${S.links ?? 0} picture links stored in this browser.${q.total ? ` Finding pictures… ${q.done} of ${q.total}.` : ''}`; };
 const statusRefresh = () => {
   const a = $('#wstat'), b = $('#tstat'), w = sp.whisperState(), t = tts.ttsState();
@@ -691,7 +761,7 @@ const statusRefresh = () => {
     button.disabled=state.loading||state.ready;
     button.setAttribute('aria-busy',String(state.loading));
     if(act==='loadt'&&state.loading){
-      button.textContent=state.pct>=99?'Starting voice engine':'Voice model · '+state.pct+'%';
+      button.textContent=state.pct>=99?'Starting voice engine':state.pct?'Voice model · '+state.pct+'%':'Loading voice…';
       continue;
     }
     button.textContent=state.loading?(state.pct>=99?'Starting model…':'Loading… '+state.pct+'%'):state.ready?'Ready':(state.error?'Retry ':'Prepare ')+label;
@@ -762,6 +832,7 @@ A.picsexport = async () => {
   download('images.json', JSON.stringify({ ...base, ...mine }), 'application/json'); toast('Put this file in the data folder of the app to ship the picture links');
 };
 A.backup = () => download(`diction-backup-${today()}.json`, JSON.stringify({ app: 'diction', v: 2, settings: S.settings, progress: S.progress, cards: S.cards, saved: S.saved, notes: S.notes, log: S.log }), 'application/json');
+A.restore = () => $('#s-restore').click();
 async function restore(e) {
   const f = e.target.files[0]; if (!f) return;
   try { const d = JSON.parse(await f.text()); if (d.app !== 'diction' && !d.progress) throw 0;
@@ -774,7 +845,7 @@ let toastT = 0;
 function toast(t, ms = 3200) { const el = $('#toast'); if (!el) return; el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), ms); }
 function statusToast() {
   const w = sp.whisperState(), t = tts.ttsState();
-  if (w.loading || t.loading) toast(w.loading ? `Preparing the speech recogniser… ${w.pct}%` : `Preparing the natural voice… ${t.pct}%`, 60000);
+  if (w.loading || t.loading) toast(w.loading ? `Preparing the speech recogniser… ${w.pct}%` : `Preparing the natural voice…${voiceProgress(t)}`, 60000);
   else if ($('#toast')?.textContent.startsWith('Preparing the ')) {
     if(w.ready) toast(t.ready?'Voice and speech recognition are ready':'Speech recognition is ready',1800);
     else if(w.error) toast('Speech recognition could not load. Try again in Settings.');
@@ -782,22 +853,27 @@ function statusToast() {
     else $('#toast').classList.remove('on');
   }
 }
-/* download the on-device models once, one after the other so they do not compete for bandwidth */
+/* The voice should not wait for a separate recognition download. */
 function autoPrepare() {
-  if (S.prepStarted || !S.settings.auto || (window.claude && window.claude.use)) return;
+  if (!S.settings.auto || (window.claude && window.claude.use)) return;
   const c = navigator.connection; if (c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''))) return;
-  S.prepStarted = true; S.prep = true;
+
   const wantAsr = S.settings.recog !== 'typed' && 'Worker' in window, wantTts = S.settings.accent==='UK' && S.settings.engine !== 'system' && 'Worker' in window;
-  const then = () => { if (wantTts && S.settings.accent==='UK' && S.settings.engine!=='system') tts.loadTts(); };
-  if (wantAsr) { let went = false; sp.onWhisper(() => { const w = sp.whisperState(); if (!went && (w.ready || w.error)) { went = true; then(); } }); sp.loadWhisper(S.settings.asr); } else then();
+  if (wantTts && !tts.ttsState().error) tts.loadTts();
+  if (wantAsr && !S.prepStarted) {
+    S.prepStarted = true;
+    sp.loadWhisper(S.settings.asr);
+  }
 }
 A.reset = (b) => {
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Press again to erase progress'; return; }
   S.progress = { day: 1, completed: {}, words: 0, started: today() }; S.cards = {}; S.saved = {}; S.notes = {}; S.log = []; save.progress(); save.cards(); save.saved(); save.notes(); save.log(); S.day = 1; S.steps = []; toast('Progress cleared'); go('');
 };
 function setAccent(v) {
+  sp.stopSpeaking();
   S.settings.accent = v; if (tts.voiceAccent && tts.voiceAccent(S.settings.nvoice) !== v) S.settings.nvoice = tts.defaultVoiceFor(v);
   save.settings(); const s = $('#accentSel'); if (s && s.value !== v) { s.value = v; refreshSel(s); }
+  if (routeName() === 'practice') { if (v === 'UK') autoPrepare(); prepareReply(); }
   document.documentElement.lang = v === 'UK' ? 'en-GB' : 'en-IN';
 }
 
@@ -812,7 +888,7 @@ $('#libBtn').addEventListener('click', () => go('journal'));
 $('#setBtn').addEventListener('click', () => go('settings'));
 $('#brand').addEventListener('click', (e) => {
   e.preventDefault();
-  if (routeName() === 'practice' && S.steps.length && curStep() && curStep().t !== 'done') return openSheet('<h2>Leave today’s practice?</h2><p class="sub">Your finished cases are kept, and you can come back to where you were.</p><div class="btnrow"><button class="btn pri" data-act="leave">Leave</button><button class="btn" data-act="close">Stay</button></div>');
+  if (routeName() === 'practice' && S.steps.length && curStep() && curStep().t !== 'done') return openSheet('<h2>Leave today’s practice?</h2><p class="sub">Your finished cases are kept, and you can come back to where you were.</p><div class="btnrow"><button class="btn" data-act="close">Stay</button><button class="btn pri" data-act="leave">Leave</button></div>');
   A.leave();
 });
 A.leave = () => { if (sheet.open) sheet.close(); if (S.rec) { S.rec.stop(); S.rec = null; } clearInterval(S.timer); sp.stopSpeaking(); go(''); };

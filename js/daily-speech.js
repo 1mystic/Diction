@@ -44,8 +44,8 @@ export function mountSpeech(root, puzzle, settings, finish) {
         </ul>
       </div>
       <div class="dg-speech-actions">
-        <button class="dg-primary" type="button" data-ds="record"${canRecord ? '' : ' hidden'}>Record</button>
         <button class="dg-secondary" type="button" data-ds="type"${canRecord ? '' : ' hidden'}>Type instead</button>
+        <button class="dg-primary" type="button" data-ds="record"${canRecord ? '' : ' hidden'}>Record</button>
         <button class="dg-primary" type="button" data-ds="stop" hidden>Stop recording</button>
       </div>
       <p class="dg-speech-hint" data-ds="hint"${initialHint ? '' : ' hidden'}>${esc(initialHint)}</p>

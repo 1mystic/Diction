@@ -12,7 +12,7 @@
 .dg-close:hover,.dg-secondary:hover,.dg-chip:hover:not(:disabled),.dg-option:hover:not(:disabled){background:#edf2e7;border-color:var(--sage)}
 .dg-back:hover{text-decoration:underline;text-underline-offset:.22rem}
 .dg-actions,.dg-meta,.dg-bottom,.dg-rule,.dg-mast,.dg h2,.dg-running{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-.dg-actions{justify-content:flex-start;gap:.75rem;margin-top:1.5rem}
+.dg-actions{justify-content:flex-end;gap:.75rem;margin-top:1.5rem}
 .dg-primary,.dg-secondary{display:inline-flex;align-items:center;justify-content:center;gap:.8rem;border:1px solid var(--sage-d);border-radius:.63rem;background:var(--sage-d);color:white;padding:.84rem 1.25rem;min-height:44px;text-decoration:none;font:500 1rem var(--sans);transition:background .2s}
 .dg-primary:hover:not(:disabled){background:var(--sage)}
 .dg-secondary{color:var(--sage-d);border-color:var(--hair);background:transparent}
@@ -98,7 +98,6 @@
  .dg-short{grid-template-columns:repeat(2,minmax(0,1fr))}
  .dg-rule{font-size:.72rem;gap:.3rem}
  .dg-remind{padding:1.8rem 1.4rem}
- .dg-remind .dg-actions>*{flex:auto}
  .dg-prompt,.dg-note,.dg-meta,.dg-bottom{font-size:1.05rem}
 }
 #dg-guess{display:flex;flex-wrap:wrap;gap:.7rem;margin-bottom:1rem}
@@ -109,3 +108,19 @@
 .dg-sharing #dg-copied:empty{display:none}
 .dg-sharing .dg-secondary{font-size:.95rem}
 @media(max-width:520px){.dg-sharing{width:100%}.dg-sharing :is(button,a){flex:auto;padding-inline:.8rem}}
+
+.dg-actions,.dg-sharing,.dg-speech-actions,#dg-guess{justify-content:flex-end;gap:var(--action-gap)}
+.dg-sharing #dg-copied{text-align:right}
+.dg-mast>.dg-primary{margin-inline-start:auto}
+.dg-mast{margin:1.6rem 0}
+.dg-actions{margin-top:1.2rem}
+.dg-remind{padding:2rem;width:min(30rem,92vw)}
+.dg-remind h2{margin:.75rem 0 1rem}
+.dg-remind p{margin:1rem 0 0}
+.dg-remind .dg-actions>*{padding-inline:1rem}
+#dg-guess+.dg-back{display:block;margin-inline-start:auto}
+@media(max-width:520px){
+  .dg-remind{padding:1.7rem 1.3rem 1.3rem}
+  .dg-actions>.dg-primary:only-child,.dg-mast>.dg-primary{width:100%}
+  .dg-remind .dg-actions>*{padding-inline:.7rem}
+}
