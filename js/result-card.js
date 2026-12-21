@@ -51,7 +51,7 @@ export async function createCard({scores,phases,issue,dateText,streak}) {
 export function prepareResult(root,stats){
   const copy=root.querySelector('[data-game=share]'),save=root.querySelector('.dg-save-card'),
         status=root.querySelector('#dg-copied');
-  let url,closed=false;
+  let url,timer,closed=false;
   const available=window.isSecureContext&&navigator.clipboard?.write&&window.ClipboardItem&&
     (!ClipboardItem.supports||ClipboardItem.supports('image/png'));
   copy.disabled=true;
@@ -63,15 +63,31 @@ export function prepareResult(root,stats){
     save.hidden=!available;
     copy.disabled=false;
     copy.textContent=available?'Copy result card':'Download result card';
+    if(!available){copy.onclick=()=>save.click();return}
+    const label=document.createElement('span');
+    label.textContent=copy.textContent;
+    copy.replaceChildren(label);
+    copy.classList.add('dg-copy');
+    status.classList.add('sr');
+    function feedback(state,text,announcement){
+      copy.dataset.feedback=state;
+      label.textContent=text;
+      status.textContent=announcement;
+      timer=setTimeout(()=>{
+        delete copy.dataset.feedback;
+        label.textContent='Copy result card';
+        status.textContent='';
+      },state==='success'?2000:4000);
+    }
     copy.onclick=async()=>{
-      if(!available){save.click();return}
+      if(copy.disabled)return;
+      clearTimeout(timer);
       copy.disabled=true;
       try{
         await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
-        status.textContent='Image copied. Paste it into a chat or post.';
+        if(!closed)feedback('success','✓ Copied','Result card copied to the clipboard.');
       }catch{
-        status.textContent='Image copying is unavailable. Use Download PNG instead.';
-        save.focus();
+        if(!closed)feedback('error','Copy failed','Copy failed. Use Download PNG instead.');
       }finally{copy.disabled=false}
     };
   }).catch(()=>{
@@ -81,5 +97,5 @@ export function prepareResult(root,stats){
     status.textContent='Could not prepare the image.';
     copy.onclick=()=>location.reload();
   });
-  return ()=>{closed=true;copy.onclick=null;if(url)URL.revokeObjectURL(url)};
+  return ()=>{closed=true;clearTimeout(timer);copy.onclick=null;if(url)URL.revokeObjectURL(url)};
 }

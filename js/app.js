@@ -242,7 +242,7 @@ V.say = (st) => {
     `${kick('03', 'SAY IT ALOUD')}<p class="chosen-word">${esc(w)}</p><p class="sub">Answer the question aloud, using “${esc(w)}”.</p>
 <aside class="usage-note"><strong>${esc(c.words[S.chosen[c.id] || 'common'].formality)}</strong><p>${esc(c.words[S.chosen[c.id] || 'common'].nuance)}</p></aside>
 <div class="fb" id="fb"><h3>Your reply</h3><p class="heard" id="heard">${hint(`Start speaking, then select Stop. Your words will appear here.`)}</p><div id="fbx"></div></div>
-<div class="row reply-actions"><button class="link" data-act="skip">Skip speaking</button><button class="pill" data-act="model" data-say="${esc(modelReply(c))}" >${ICON.listen}<span>Hear a model reply</span></button></div>
+<div class="row reply-actions say-actions"><button class="pill" data-act="model" data-say="${esc(modelReply(c))}" >${ICON.listen}<span>Hear a model reply</span></button><button class="link" data-act="skip">Skip speaking</button></div>
 ${goBtn('Say it first', true)}`);
 };
 const hint = (t) => `<span style="font-style:normal;color:var(--grey);font-size:1.25rem">${esc(t)}</span>`;

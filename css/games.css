@@ -124,3 +124,11 @@
   .dg-actions>.dg-primary:only-child,.dg-mast>.dg-primary{width:100%}
   .dg-remind .dg-actions>*{padding-inline:.7rem}
 }
+
+/* Size the button from its original label throughout clipboard feedback. */
+.dg-sharing .dg-copy{display:inline-grid;gap:0;transition:background-color .18s,color .18s,border-color .18s}
+.dg-copy::before,.dg-copy span{grid-area:1/1;white-space:nowrap}
+.dg-copy::before{content:"Copy result card";visibility:hidden}
+.dg .dg-sharing button.dg-copy[data-feedback=success]{background:#dceccd;color:#164934;border-color:#71936b}
+.dg .dg-sharing button.dg-copy[data-feedback=error]{background:#fae7df;color:#842f22;border-color:#bc8274}
+.dg-sharing #dg-copied.sr{display:block;margin:0}
