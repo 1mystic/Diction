@@ -1,7 +1,9 @@
-# Diction
+# Diction v8
 
-Unzip this folder. From a terminal in the folder run `python3 serve.py` and open http://localhost:8000 in a modern browser. Allow microphone access to practise speaking. Press Ctrl+C in the terminal to stop the server.
+Unzip the folder and run `python3 serve.py` from the directory containing index.html. Open http://localhost:8000 in your browser. Press Ctrl+C to stop the server.
 
-For hosting, serve the static files over HTTPS. No build step or API key is required. The local server and this guide can be left out of the hosted files.
+Practice, Journal and Games run on the same site. Visit http://localhost:8000/#/games for the daily challenge. The edition changes at midnight India time. This version includes 21 sets of nine puzzles, which are recombined after 21 days.
 
-The first use of the neural voice and speech recogniser needs internet access to download the models. Model availability and initial processing time depend on the browser and hardware. The journal and settings are stored in the browser for each site address. Use Settings to back up and restore your entries when switching addresses.
+For static hosting, serve the web files over HTTPS. No build step or API key is needed. The local server and this guide can be omitted from the hosted files.
+
+The first use of the neural voice and speech recogniser requires internet access to download the models. Microphone permission is needed for recording. Settings and progress are kept in your browser for each site address. Use the Settings backup to transfer practice and journal data. Game scores are separate and stay in the original browser.

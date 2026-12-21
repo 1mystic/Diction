@@ -68,6 +68,12 @@ const SOUNDS = {
   /* all three right: a bright rising run that settles on a long bell */
   ok: (c, o, t) => { [0, 2, 3, 5].forEach((d, i) => pluck(c, o, t + i * 0.075, deg(5 + d), { gain: 0.2, decay: i === 3 ? 1.1 : 0.45, bright: 1.2, pan: -0.2 + i * 0.13 })); chirp(c, o, t + 0.3, 2100, 3100, 0.09, { gain: 0.035, vib: 1 }); },
   /* not quite: two soft falling notes, a gentle "hmm", never a buzzer */
+  // A falling fourth followed by a quiet upward answer.
+  retry: (c, o, t) => {
+    pluck(c,o,t,deg(5),{gain:.17,decay:.24,bright:.45,tok:.18});
+    pluck(c,o,t+.105,deg(3),{gain:.15,decay:.28,bright:.28,tok:.12});
+    pluck(c,o,t+.235,deg(4),{gain:.085,decay:.42,bright:.5,tok:.06});
+  },
   no: (c, o, t) => { pluck(c, o, t, deg(5 + 3) * 0.94, { gain: 0.14, decay: 0.3, bright: 0.25, tok: 0.2 }); pluck(c, o, t + 0.12, deg(5 + 1) * 0.94, { gain: 0.12, decay: 0.42, bright: 0.2, tok: 0.1 }); },
   /* the three are revealed after help */
   show: (c, o, t) => { [1, 3, 4].forEach((d, i) => pluck(c, o, t + i * 0.1, deg(5 + d), { gain: 0.15, decay: 0.5, bright: 0.6 })); },

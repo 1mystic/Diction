@@ -1,3 +1,4 @@
+import {remind} from './edition.js';
 import { $, $$, esc, sleep, today, addDays, reduced, shuffle, seeded, tokens, usesWord, fillers, LEVELS } from './util.js';
 import * as store from './store.js';
 import { initCore, align, schedule, coreMode } from './wasm.js';
@@ -55,7 +56,7 @@ async function boot() {
   try { if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
   S.day = Math.min(S.progress.day, S.meta?.days || 1);
   sp.onWhisper(statusRefresh); tts.onTts(statusRefresh); onProgress(() => { const el = $('#pstat'); if (el) el.textContent = picText(); });
-  initFit(); route();
+  initFit(); route(); remind();
 }
 
 /* ---------- panes ---------- */
@@ -417,9 +418,9 @@ const sheet = $('#sheet');
 function openSheet(html) { sheet.innerHTML = `<div class="in">${html}</div>`; if (!sheet.open) sheet.showModal(); enhance(sheet); }
 A.close = () => sheet.close();
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
-A.keys = () => openSheet(`<h2>Keyboard</h2><div class="sum" style="grid-template-columns:1fr">
-<div>Pick a word in the grid<small>1 – 9</small></div><div>Choose one of three<small>1 – 3</small></div><div>Continue<small>Enter</small></div><div>Practise aloud, start or stop<small>M</small></div><div>Listen to the case<small>L</small></div><div>Stop speaking, close menus<small>Esc</small></div><div>Open the journal<small>J</small></div><div>This list<small>?</small></div></div>
-<div class="btnrow"><button class="btn" data-act="close">Close</button></div>`);
+A.keys = () => openSheet(`<div class="keyboard-head"><h2>Keyboard</h2>
+<button class="icon-btn" type="button" data-act="close" aria-label="Close keyboard shortcuts" title="Close" autofocus><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div><div class="sum" style="grid-template-columns:1fr">
+<div>Pick a word in the grid<small>1 – 9</small></div><div>Choose one of three<small>1 – 3</small></div><div>Continue<small>Enter</small></div><div>Practise aloud, start or stop<small>M</small></div><div>Listen to the case<small>L</small></div><div>Stop speaking, close menus<small>Esc</small></div><div>Open the journal<small>J</small></div><div>This list<small>?</small></div></div>`);
 
 /* ---------- pages and routing ---------- */
 const page = $('#page');
@@ -433,12 +434,23 @@ function setMode(name) {
   $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === name ? 'page' : 'false'));
   renderSave(); scheduleFit(true);
 }
+let leaveGames;
 function route() {
+  leaveGames?.();leaveGames=null;
+  document.querySelector('.dg-remind')?.close();
   cancelSample();
   const r = routeName(); closeSel();
   if (S.rec && r !== 'practice') { S.rec.stop(); S.rec = null; }
   if (r !== 'practice') { sp.stopSpeaking(); clearInterval(S.timer); }
   if (r === 'practice') { setMode('practice'); if (S.steps.length && curStep() && curStep().t !== 'done') show(S.si); else { home(); if (S.autoBegin) { S.autoBegin = false; A.begin(); } } return; }
+  if(r==='games'){
+    setMode('games');const token=++S.pane;
+    pageIn('<div class="wrap">Opening the daily edition…</div>');
+    import('./games.js').then(({mount})=>{
+      if(S.pane===token)leaveGames=mount(page,S.settings);
+    }).catch(err=>{console.error(err);if(S.pane===token)pageIn('<div class="wrap">The games could not load. Please refresh when connected.</div>')});
+    return;
+  }
   setMode(r === 'journal' || r === 'settings' ? r : 'landing');
   S.pane++;
   (r === 'journal' ? journalPage : r === 'settings' ? settingsPage : landing)();
@@ -471,7 +483,7 @@ async function landing() {
   <div class="hero-copy">
     <h1 class="display reveal">The right word.<br><em>Said with ease.</em></h1>
     <p class="lead reveal">Read a real situation. Find the three words that fit, from everyday to rare. Then say what you mean, aloud, and hear how it sounded.</p>
-    <div class="cta reveal"><button class="btn-pri" data-act="start">${doneToday ? 'Practise ahead' : d > 1 ? 'Continue · Day ' + d : 'Begin Day 1'}</button><a class="btn-ghost" href="#/journal">Open journal</a></div>
+    <div class="cta reveal"><button class="btn-pri" data-act="start">${doneToday ? 'Practise ahead' : d > 1 ? 'Continue · Day ' + d : 'Begin Day 1'}</button><a class="btn-ghost" href="#/games">Daily challenge</a></div>
     <ul class="stats reveal"><li><b>${st}</b><span>day streak</span></li><li><b>${S.progress.words}</b><span>words met</span></li><li><b>${due}</b><span>due for revision</span></li><li><b>${total ? d : '–'}<small>/${total || '–'}</small></b><span>days</span></li></ul>
   </div>
   <a class="hero-card reveal" href="#/practice" data-act="start" id="heroCard" aria-label="Start today's practice">
@@ -779,7 +791,7 @@ function setAccent(v) {
 
 /* ---------- header and global events ---------- */
 document.addEventListener('click', (e) => {
-  sfx.unlock(); autoPrepare();
+  sfx.unlock(); if(routeName()!=='games'&&!e.target.closest('.dg-remind,[href="#/games"]'))autoPrepare();
   const b = e.target.closest('[data-act]'); if((S.rec||S.busy)&&b&&['model','listen','skip','typed','usetyped'].includes(b.dataset.act))return; if (b && A[b.dataset.act]) { if (b.classList.contains('go') || ['begin', 'finish', 'ahead', 'start'].includes(b.dataset.act)) sfx.play('next'); A[b.dataset.act](b, e); return; }
   const a = e.target.closest('a[href^="#/"]'); if (a) sfx.play('untile');
 });
@@ -794,7 +806,7 @@ $('#brand').addEventListener('click', (e) => {
 A.leave = () => { if (sheet.open) sheet.close(); if (S.rec) { S.rec.stop(); S.rec = null; } clearInterval(S.timer); sp.stopSpeaking(); go(''); };
 $('#saveBtn').addEventListener('click', () => { const c = curCase(); if (!c) return; if (S.saved[c.id]) delete S.saved[c.id]; else S.saved[c.id] = { id: c.id, title: c.title, idea: c.idea, trio: trioOf(c) }; save.saved(); renderSave(); sfx.play(S.saved[c.id] ? 'pick' : 'untile'); announce(S.saved[c.id] ? 'Saved to your journal' : 'Removed from your journal'); });
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('textarea,input,select,[role=listbox]') || sheet.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.matches('textarea,input,select,[role=listbox]') || sheet.open || document.querySelector('.dg-remind[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') { cancelSample(); closeSel(); sp.stopSpeaking(); }
   if (e.key === '?') return A.keys();
   if (e.key === 'j' || e.key === 'J') return go('journal');

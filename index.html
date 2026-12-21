@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/games.css">
 <link rel="preload" as="image" href="1.jpg"><link rel="preload" as="fetch" crossorigin href="data/pack-1.json">
 </head>
 <body>
@@ -22,8 +23,8 @@
       <span class="wordmark">Diction</span>
     </a>
     <div class="steps" id="progress" role="img" aria-label="Today's progress"></div>
+    <nav class="nav" aria-label="Pages"><a href="#/practice" data-nav="practice">Practice</a><a href="#/games" data-nav="games">Games</a><a href="#/journal" data-nav="journal">Journal</a></nav>
     <div class="tools">
-      <nav class="nav" aria-label="Pages"><a href="#/practice" data-nav="practice">Practice</a><a href="#/journal" data-nav="journal">Journal</a></nav>
       <select id="accentSel" aria-label="Accent" data-variant="bare"><option value="IN" data-short="IN">Indian English</option><option value="UK" selected data-short="UK">British English</option></select>
       <span class="sep"></span>
       <button class="icon-btn" id="saveBtn" aria-label="Save this case's words" aria-pressed="false" title="Save these words"><svg width="30" height="34" viewBox="0 0 34 38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h20v30l-10-8-10 8z"/></svg></button>

@@ -67,7 +67,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let worker = null, wstate = { ready: false, loading: false, pct: 0, error: '', model: '' }, wls = [], jobs = new Map(), jid = 0;
 export const whisperState = () => wstate; /* kept under this name for the settings sheet */
 const wlisten = () => wls.forEach((f) => { try { f(); } catch (e) {} });
-export const onWhisper = (fn) => { wls.push(fn); };
+export const onWhisper = (fn) => { wls.push(fn); return ()=>{wls=wls.filter(f=>f!==fn)}; };
 let asrMode;
 export function loadWhisper(mode = 'fast') {
   if(worker && mode!==asrMode){
