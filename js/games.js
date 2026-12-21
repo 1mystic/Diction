@@ -1,3 +1,4 @@
+import {prepareResult} from './result-card.js';
 import {loadWhisper} from './speech.js';
 import {esc as e,shuffle,seeded} from './util.js';
 import {sfx} from './sound.js';
@@ -162,14 +163,14 @@ export function mount(root,settings){
     }
     store();play(false);
   }
-  const shareText=()=>['Diction · '+issue,...phases.map((name,i)=>s.scores.slice(i*3,i*3+3).map(pt=>['⬜','🟨','🟦','🟩'][pt]).join('')+'  '+name),score()+'/27 · '+streak(date)+' day streak',location.href.split('#')[0]+'#/games'].join('\n');
   function result(){
     view='result';
     render(`<div class="dg-mast"><div><h1 tabindex="-1">Edition complete</h1><p>${score()} of 27 points · ${streak(date)} day streak</p></div>
-     <div>${button('share','Copy result','primary')}<div role="status" id="dg-copied"></div></div></div>
+     <div class="dg-sharing">${button('share','Preparing card…','primary','disabled')}<a class="dg-secondary dg-save-card" hidden>Download PNG</a><div role="status" id="dg-copied"></div></div></div>
      ${list()}<p class="dg-prompt">Your next edition arrives at midnight IST.</p>
      <details><summary>Review the answers</summary>${bank.map((p,i)=>{const [a,b]=solution(i,p);return '<section class="dg-review">'+label(names[i])+paragraph(a)+'<p>'+e(b)+'</p></section>'}).join('')}</details>
      <div class="dg-actions"><a class="dg-secondary" href="#/">Back home</a></div>`);
+    clean=prepareResult(root,{scores:s.scores,phases,issue,dateText,date,streak:streak(date)});
   }
   function click(event){
     const b=event.target.closest('[data-game]');if(!b||b.disabled||disposed)return;
@@ -193,13 +194,7 @@ export function mount(root,settings){
       case 'reset':s.tiles=[];break;
       case 'tile':s.tiles.push(j);break;
       case 'remove':s.tiles.splice(j,1);break;
-      case 'share':{
-        const area=root.querySelector('#dg-copied');
-        const fallback=()=>{area.innerHTML='<textarea rows="6" readonly aria-label="Copy this result">'+e(shareText())+'</textarea>';area.querySelector('textarea').select()};
-        if(!navigator.clipboard)return fallback();
-        navigator.clipboard.writeText(shareText()).then(()=>area.textContent='Copied without spoilers',fallback);
-        return;
-      }
+      case 'share':return;
     }
     sfx.play(action==='tile'?'tile':'untile');s.message='';store();play(false);
   }

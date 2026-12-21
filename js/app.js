@@ -371,7 +371,7 @@ A.mic = async () => {
     $('#heard').textContent='Listening…'
     if(curStep().t==='say'){$('#go').dataset.act='mic';$('#go span').textContent='Stop and check'}
     else $('#go').disabled=true
-    b.classList.add('rec'); b.setAttribute('aria-pressed', 'true'); $('#miclabel').innerHTML = '<span class="dot"></span> Stop recording'; $('#wave').classList.remove('idle');
+    b.classList.add('rec'); b.setAttribute('aria-pressed', 'true'); $('#miclabel').textContent = 'Stop recording'; $('#wave').classList.remove('idle');
     if (curStep().t === 'talk') startTimer();
     if (!S.rec.mode || S.rec.mode === 'dictation') $('#wave')?.classList.remove('idle');
     if (S.rec.mode === 'dictation' || S.rec.mode === 'browser') idleWave();
@@ -382,10 +382,12 @@ A.mic = async () => {
   }finally{S.busy=false}
 }
 function idleWave() { /* no level data: gentle breathing */ let t = 0; clearInterval(S.breath); S.breath = setInterval(() => { if (!S.rec) return clearInterval(S.breath); t++; $$('#wave i').forEach((e, i) => (e.style.height = (5 + Math.abs(Math.sin((t + i) / 3)) * 30 * Math.abs(Math.sin(i / 4))) / 16 + 'rem')); }, 120); }
-function drawWave(r) { $$('#wave i').forEach((e, i) => (e.style.height = Math.min(66, 5 + r[i] * 420) / 16 + 'rem')); }
+function drawWave(r) {
+  $('#mic')?.style.setProperty('--mic-level',Math.min(1,r.at(-1)*10).toFixed(2));
+  $$('#wave i').forEach((e, i) => (e.style.height = Math.min(66, 5 + r[i] * 420) / 16 + 'rem')); }
 async function stopRec() {
   const b = $('#mic'); clearInterval(S.timer); clearInterval(S.breath); sfx.play('micOff');
-  b.classList.remove('rec'); b.setAttribute('aria-pressed', 'false'); $('#miclabel').textContent = 'Working it out…'; $('#wave')?.classList.add('idle');
+  b.classList.remove('rec'); b.style.removeProperty('--mic-level'); b.setAttribute('aria-pressed', 'false'); $('#miclabel').textContent = 'Working it out…'; $('#wave')?.classList.add('idle');
   const pane=S.pane,r=S.rec;S.rec=null;S.busy=true
   const go=$('#go');go.disabled=true
   $('#heard').textContent='Checking your recording…'
@@ -625,7 +627,7 @@ ${field('Voice engine', `<select id="s-engine"><option value="neural" data-hint=
 ${field('Natural voice', `<select id="s-nvoice">${nvoiceOptions()}</select>`, S.settings.accent === 'IN' ? 'Regional clips and your installed Indian English voice' : 'British neural voices')}
 ${field('Speaking pace', `<div class="range"><input id="s-rate" type="range" min="0.7" max="1.2" step="0.05" value="${S.settings.rate}" aria-label="Speaking pace"><output id="s-rv">${S.settings.rate.toFixed(2)}×</output></div>`)}
 <div class="status" id="tstat">${ttsText()}</div><div class="bar" id="tbar"><i style="width:${tts.ttsState().pct || 0}%"></i></div>
-<div class="btnrow"><button class="btn pri" data-act="loadt">Prepare natural voice</button><button class="btn" data-act="testv">Hear a sample</button></div><p class="sample-info" id="sample-info" role="status" aria-live="polite"></p>
+<div class="btnrow voice-actions"><button class="btn pri" data-act="loadt">Prepare natural voice</button><button class="btn sample-btn" data-act="testv" data-state="idle" aria-describedby="sample-info"><span class="sample-symbol" aria-hidden="true"></span><span class="sample-label">Hear a sample</span><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div><p class="sample-info" id="sample-info" role="status" aria-live="polite"></p>
 ${field('System voice', `<select id="s-voice"><option value="">Automatic</option>${v.map((x) => `<option value="${esc(x.name)}" data-hint="${esc(x.lang)}">${esc(x.name)}</option>`).join('')}</select>`, sysOk ? 'Used until the natural voice is ready' : `This device has no ${S.settings.accent === 'IN' ? 'Indian' : 'British'} English system voice, so keep the natural voice on`)}
 </section>
 <section class="card reveal" id="sec-listen"><h2>Listening</h2>
@@ -688,6 +690,10 @@ const statusRefresh = () => {
     const button=$('[data-act='+act+']');if(!button)continue;
     button.disabled=state.loading||state.ready;
     button.setAttribute('aria-busy',String(state.loading));
+    if(act==='loadt'&&state.loading){
+      button.textContent=state.pct>=99?'Starting voice engine':'Voice model · '+state.pct+'%';
+      continue;
+    }
     button.textContent=state.loading?(state.pct>=99?'Starting model…':'Loading… '+state.pct+'%'):state.ready?'Ready':(state.error?'Retry ':'Prepare ')+label;
   }
   statusToast();
@@ -696,11 +702,18 @@ const whisperText = (w) => (w.ready ? `The on-device speech recogniser is ready$
 A.loadw = () => sp.loadWhisper(S.settings.asr);
 A.loadt = () => { tts.loadTts(); statusRefresh(); };
 let sample=null;
+function sampleState(button,state,label){
+  button.dataset.state=state;
+  const waiting=state==='waiting';
+  button.setAttribute('aria-busy',String(waiting));
+  button.setAttribute('aria-label',waiting?'Cancel sample preparation':label);
+  button.querySelector('.sample-label').textContent=label;
+}
 function cancelSample(message=''){
   if(!sample)return;
   const job=sample;sample=null;
   job.off?.();clearTimeout(job.timer);sp.stopSpeaking();
-  job.button.textContent='Hear a sample';job.button.removeAttribute('aria-busy');
+  sampleState(job.button,'idle','Hear a sample');
   job.info.textContent=message;
 }
 A.testv = () => {
@@ -709,20 +722,19 @@ A.testv = () => {
   const neural=opts.accent==='UK' && opts.engine!=='system';
   const job=sample={button,info};
   const wait=(label,message)=>{
-    button.setAttribute('aria-busy','true');
-    button.textContent=label+' · Cancel';
-    info.textContent=message;
+    sampleState(button,'waiting',label);
+    if(info.textContent!==message)info.textContent=message;
   };
   const play=async()=>{
     if(job!==sample)return;
     job.off?.();clearTimeout(job.timer);
-    wait('Preparing sample…','Your sample will play automatically when it is ready.');
+    wait('Preparing sample','Playback starts automatically. Select × to cancel.');
     job.timer=setTimeout(()=>cancelSample('The voice took too long to respond. Please try again.'),90000);
     let started=false, fallback=false;
     opts.onStart=(source)=>{
       if(job!==sample)return;
       started=true;fallback=neural && source==='system';
-      button.removeAttribute('aria-busy');button.textContent='Stop sample';
+      sampleState(button,'playing','Stop sample');
       info.textContent=fallback?'Playing the system voice because the selected model is unavailable.':'Playing sample…';
     };
     try{await sp.speak('Good morning. Shall we begin with a few well chosen words?',opts)}
@@ -733,7 +745,7 @@ A.testv = () => {
   const update=state=>{
     if(job!==sample)return;
     if(state.ready||state.error)return play();
-    wait(state.pct>=99?'Starting voice…':'Loading voice…','Please wait. The sample will play automatically when the voice is ready.');
+    wait('Preparing sample','Playback starts automatically. Select × to cancel.');
   };
   job.timer=setTimeout(()=>cancelSample('The model is taking longer than expected. Try again once it is ready.'),120000);
   job.off=tts.onTts(update);
